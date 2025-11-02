@@ -38,6 +38,7 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 {
 	// Contents of the ELF file are in the buffer: elf_contents[x] is the x-th byte of the ELF file.
 	void *elf_contents = map_elf(filename);
+	unsigned char *elf_contents_char = (unsigned char *) elf_contents;
 
 	/**
 	 * TODO: ELF Header Validation
@@ -45,13 +46,22 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	 * Validate ELF class is 64-bit (ELFCLASS64) - "Not a 64-bit ELF" + exit code 4 if invalid.
 	 */
 
+	if ((elf_contents_char[0] != 0x7f) || (elf_contents_char[1] != 'E') || (elf_contents_char[2] != 'L') || (elf_contents_char[3] != 'F')) {
+		fprintf(stderr, "Not a valid ELF file\n");
+		exit(3);
+	} else {
+		if ((elf_contents_char[3] != 2)) {
+			fprintf(stderr, "Not a 64-bit ELF\n");
+			exit(4);
+		}
+	}
+
 	/**
 	 * TODO: Load PT_LOAD segments
 	 * For minimal syscall-only binaries.
 	 * For each PT_LOAD segment:
 	 * - Map the segments in memory. Permissions can be RWX for now.
 	 */
-
 	/**
 	 * TODO: Load Memory Regions with Correct Permissions
 	 * For each PT_LOAD segment:
