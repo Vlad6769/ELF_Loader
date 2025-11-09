@@ -120,7 +120,7 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 			long size = size_calculator(phdr[i].p_vaddr, phdr[i].p_memsz, pagesize);
 
 			int protection = 0;
-			if(phdr[i].p_flags & PF_R) protection++;
+			if(phdr[i].p_flags & PF_R) protection += 1;
 			if(phdr[i].p_flags & PF_W) protection += 2;
 			if(phdr[i].p_flags & PF_X) protection += 4;
 			mprotect((void *)addr, size, protection);
@@ -165,14 +165,14 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	cursor -= 8; *(uintptr_t *)cursor = 0;
 	cursor -= 8; *(uintptr_t *)cursor = AT_FLAGS;
 
-	unsigned char *provizoriu = (unsigned char *)cursor;
-	provizoriu -= 16;
+	//unsigned char *provizoriu = (unsigned char *)cursor;
+	cursor -= 16;
 
-	unsigned char *val = provizoriu;
+	unsigned char *val = cursor;
 	for (int i=0; i < 16; i++) {
 		val[i] = rand();
 	}
-	cursor = (unsigned char *)provizoriu;
+	//cursor = (unsigned char *)provizoriu;
 
 	cursor -= 8; *(uintptr_t *)cursor = (uintptr_t )val;
 	cursor -= 8; *(uintptr_t *)cursor = AT_RANDOM;
@@ -183,13 +183,13 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	int envc = 0;
 	
 	while(envp[envc] != NULL){
-		unsigned char *temp = (unsigned char *)cursor;
+		//unsigned char *temp = (unsigned char *)cursor;
 		int n = strlen(envp[envc]) + 1;
 		
-		temp -= n;
-		memcpy(temp, envp[envc], n);
-		cursor = (unsigned char *) temp;
-		envp_pointers[envc] = (char *) temp;
+		cursor -= n;
+		memcpy(cursor, envp[envc], n);
+		//cursor = (unsigned char *) temp;
+		envp_pointers[envc] = (char *) cursor;
 		envc++;
 	}
 
@@ -202,13 +202,13 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	char *argv_pointers [999];
 
 	for (int i = 0; i < argc; i++) {
-		unsigned char *temp = (unsigned char *)cursor;
+		//unsigned char *temp = (unsigned char *)cursor;
 		int n = strlen(argv[i]) + 1;
 
-		temp -= n;
-		memcpy(temp, argv[i], n);
-		cursor = (unsigned char *) temp;
-		argv_pointers[i] = (char *) temp;
+		cursor -= n;
+		memcpy(cursor, argv[i], n);
+		//cursor = (unsigned char *) temp;
+		argv_pointers[i] = (char *) cursor;
 	}
 
 	for (int i = argc-1; i >= 0; i--) {
