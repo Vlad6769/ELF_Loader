@@ -98,11 +98,11 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 		if (phdr[i].p_type == PT_LOAD) {
 			long addr = round_addr(phdr[i].p_vaddr, pagesize);
 			long size = size_calculator(phdr[i].p_vaddr, phdr[i].p_memsz, pagesize);
-			void *map = mmap((void *)addr, size, PROT_EXEC | PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_FIXED | MAP_PRIVATE, -1, 0);
+			void *map = mmap((void *)addr, size, PROT_EXEC | PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
 
 			memcpy((void *)phdr[i].p_vaddr, elf_contents_char+phdr[i].p_offset, phdr[i].p_filesz);
 
-			memset((void *)(phdr[i].p_vaddr + phdr[i].p_filesz), 0, phdr[i].p_memsz-phdr[i].p_filesz);
+			//memset((void *)(phdr[i].p_vaddr + phdr[i].p_filesz), 0, phdr[i].p_memsz-phdr[i].p_filesz);
 		}
 	}
 
