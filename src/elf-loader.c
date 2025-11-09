@@ -98,7 +98,7 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 		if (phdr[i].p_type == PT_LOAD) {
 			long addr = round_addr(phdr[i].p_vaddr, pagesize);
 			long size = size_calculator(phdr[i].p_vaddr, phdr[i].p_memsz, pagesize);
-			void *map = mmap((void *)addr, size, PROT_EXEC | PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+			void *map = mmap((void *)addr, size, PROT_EXEC | PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_FIXED | MAP_PRIVATE, -1, 0);
 
 			memcpy((void *)phdr[i].p_vaddr, elf_contents_char+phdr[i].p_offset, phdr[i].p_filesz);
 
@@ -119,7 +119,11 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 			long addr = round_addr(phdr[i].p_vaddr, pagesize);
 			long size = size_calculator(phdr[i].p_vaddr, phdr[i].p_memsz, pagesize);
 
-			mprotect((void *)addr, size, phdr[i].p_flags);
+			int protection = 0;
+			if(phdr[i].p_flags & PROT_READ) protection++;
+			if(phdr[i].p_flags & PROT_WRITE) protection += 2;
+			if(phdr[i].p_flags & PROT_EXEC) protection += 4;
+			mprotect((void *)addr, size, protection);
 		}
 	}
 
@@ -165,7 +169,7 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	provizoriu -= 16;
 
 	unsigned char *val = provizoriu;
-	for(int i=0; i < 16; i++){
+	for (int i=0; i < 16; i++) {
 		val[i] = rand();
 	}
 	cursor = (unsigned char *)provizoriu;
@@ -177,9 +181,11 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 
 	char *envp_pointers [999];
 	int envc = 0;
+	
 	while(envp[envc] != NULL){
 		unsigned char *temp = (unsigned char *)cursor;
 		int n = strlen(envp[envc]) + 1;
+		
 		temp -= n;
 		memcpy(temp, envp[envc], n);
 		cursor = (unsigned char *) temp;
@@ -187,30 +193,32 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 		envc++;
 	}
 
-	for(int i=envc-1;i>=0;i--){
+	for (int i = envc-1; i >= 0; i--) {
 		cursor -= 8; *(uintptr_t *)cursor = (uintptr_t)envp_pointers[i];
 	}
 
 	cursor -= 8; *(uintptr_t *)cursor = 0;
 
 	char *argv_pointers [999];
-	for(int i=0; i < argc; i++){
+
+	for (int i = 0; i < argc; i++) {
 		unsigned char *temp = (unsigned char *)cursor;
 		int n = strlen(argv[i]) + 1;
+
 		temp -= n;
 		memcpy(temp, argv[i], n);
 		cursor = (unsigned char *) temp;
 		argv_pointers[i] = (char *) temp;
 	}
 
-	for(int i=argc-1;i>=0;i--){
+	for (int i = argc-1; i >= 0; i--) {
 		cursor -= 8; *(uintptr_t *)cursor = (uintptr_t)argv_pointers[i];
 	}
 
 	cursor -= 8; *(uintptr_t *)cursor = argc;
 
 	sp = (void *)cursor;
-	/** 
+	/**
 	 * TODO: Support Static PIE Executables
 	 * Map PT_LOAD segments at a random load base.
 	 * Adjust virtual addresses of segments and entry point by load_base.
