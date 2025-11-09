@@ -120,9 +120,9 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 			long size = size_calculator(phdr[i].p_vaddr, phdr[i].p_memsz, pagesize);
 
 			int protection = 0;
-			if(phdr[i].p_flags & PROT_READ) protection++;
-			if(phdr[i].p_flags & PROT_WRITE) protection += 2;
-			if(phdr[i].p_flags & PROT_EXEC) protection += 4;
+			if(phdr[i].p_flags & PF_R) protection++;
+			if(phdr[i].p_flags & PF_W) protection += 2;
+			if(phdr[i].p_flags & PF_X) protection += 4;
 			mprotect((void *)addr, size, protection);
 		}
 	}
