@@ -102,7 +102,7 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 
 			memcpy((void *)phdr[i].p_vaddr, elf_contents_char+phdr[i].p_offset, phdr[i].p_filesz);
 
-			//memset((void *)(phdr[i].p_vaddr + phdr[i].p_filesz), 0, phdr[i].p_memsz-phdr[i].p_filesz);
+			memset((void *)(phdr[i].p_vaddr + phdr[i].p_filesz), 0, phdr[i].p_memsz-phdr[i].p_filesz);
 		}
 	}
 
