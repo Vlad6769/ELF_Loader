@@ -14,24 +14,29 @@
 #include <fcntl.h>
 #include <elf.h>
 
-long round_addr(Elf64_Addr p_addr, long pagesize){
+long round_addr(Elf64_Addr p_addr, long pagesize)
+{
 	int cnt = 0;
-	while(p_addr >= pagesize){
+
+	while (p_addr >= pagesize) {
 		cnt++;
 		p_addr = p_addr - pagesize;
 	}
 	return cnt * pagesize;
 }
 
-long size_calculator(Elf64_Addr p_addr, Elf64_Xword p_memsz, long pagesize){
+long size_calculator(Elf64_Addr p_addr, Elf64_Xword p_memsz, long pagesize)
+{
 	long rest = p_addr % pagesize;
 	long total = rest + p_memsz;
-	int cnt=0;
-	while(total >= pagesize){
+	int cnt = 0;
+
+	while (total >= pagesize) {
 		cnt++;
 		total = total - pagesize;
 	}
-	if(total) cnt++;
+	if (total)
+		cnt++;
 	return cnt * pagesize;
 }
 
@@ -98,7 +103,7 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 		if (phdr[i].p_type == PT_LOAD) {
 			long addr = round_addr(phdr[i].p_vaddr, pagesize);
 			long size = size_calculator(phdr[i].p_vaddr, phdr[i].p_memsz, pagesize);
-			void *map = mmap((void *)addr, size, PROT_EXEC | PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_FIXED | MAP_PRIVATE, -1, 0);
+			void *map = mmap((void *)addr, size, PROT_EXEC | PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
 
 			memcpy((void *)phdr[i].p_vaddr, elf_contents_char+phdr[i].p_offset, phdr[i].p_filesz);
 
@@ -120,9 +125,13 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 			long size = size_calculator(phdr[i].p_vaddr, phdr[i].p_memsz, pagesize);
 
 			int protection = 0;
-			if(phdr[i].p_flags & PF_R) protection += 1;
-			if(phdr[i].p_flags & PF_W) protection += 2;
-			if(phdr[i].p_flags & PF_X) protection += 4;
+
+			if (phdr[i].p_flags & PF_R)
+				protection += 1;
+			if (phdr[i].p_flags & PF_W)
+				protection += 2;
+			if (phdr[i].p_flags & PF_X)
+				protection += 4;
 			mprotect((void *)addr, size, protection);
 		}
 	}
@@ -135,19 +144,48 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	 * Note: Beware of the AT_RANDOM, AT_PHDR entries, the application will crash if you do not set them up properly.
 	 */
 	void *sp = NULL;
+
+	sp = mmap(NULL, 200 * pagesize, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
 	unsigned char *cursor = (unsigned char *)sp;
-	void *stiva = mmap(NULL, 200 * pagesize, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
-	
-	cursor = (unsigned char *)stiva + 200 * pagesize;
-	cursor = cursor - (uintptr_t)cursor % 16;
+
+	cursor = (unsigned char *)sp + 200 * pagesize;
+
+	char *envp_pointers[999];
+	int envc = 0;
+
+	while (envp[envc] != NULL) {
+		int n = strlen(envp[envc]) + 1;
+
+		cursor -= n;
+		memcpy(cursor, envp[envc], n);
+		envp_pointers[envc] = (char *) cursor;
+		envc++;
+	}
+	cursor -= 16;
+
+	unsigned char *val = cursor;
+
+	for (int i = 0; i < 16; i++)
+		val[i] = rand();
+
+	char *argv_pointers[999];
+
+	for (int i = 0; i < argc; i++) {
+		int n = strlen(argv[i]) + 1;
+
+		cursor -= n;
+		memcpy(cursor, argv[i], n);
+		argv_pointers[i] = (char *) cursor;
+	}
 
 	cursor -= 8; *(uintptr_t *)cursor = 0;
 	cursor -= 8; *(uintptr_t *)cursor = AT_NULL;
 
 	uintptr_t phdr_addr = 0;
+
 	for (int i = 0; i < ehdr->e_phnum; i++)
-  		if (phdr[i].p_type == PT_PHDR){
-    		phdr_addr = phdr[i].p_vaddr;
+		if (phdr[i].p_type == PT_PHDR) {
+			phdr_addr = phdr[i].p_vaddr;
 			break;
 		}
 
@@ -162,55 +200,20 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 
 	cursor -= 8; *(uintptr_t *)cursor = ehdr->e_entry;
 	cursor -= 8; *(uintptr_t *)cursor = AT_ENTRY;
-	
+
 	cursor -= 8; *(uintptr_t *)cursor = pagesize;
 	cursor -= 8; *(uintptr_t *)cursor = AT_PAGESZ;
 
-	unsigned char *provizoriu = cursor;
-	provizoriu -= 16;
-
-	unsigned char *val = provizoriu;
-	for (int i=0; i < 16; i++) {
-		val[i] = rand();
-	}
-	cursor = provizoriu;
-
-	cursor -= 8; *(uintptr_t *)cursor = (uintptr_t )val;
+	cursor -= 8; *(uintptr_t *)cursor = (uintptr_t)val;
 	cursor -= 8; *(uintptr_t *)cursor = AT_RANDOM;
 
 	cursor -= 8; *(uintptr_t *)cursor = 0;
-
-	char *envp_pointers [999];
-	int envc = 0;
-	
-	while(envp[envc] != NULL){
-		unsigned char *temp = cursor;
-		int n = strlen(envp[envc]) + 1;
-		
-		temp -= n;
-		memcpy(temp, envp[envc], n);
-		cursor = temp;
-		envp_pointers[envc] = (char *) temp;
-		envc++;
-	}
 
 	for (int i = envc-1; i >= 0; i--) {
 		cursor -= 8; *(uintptr_t *)cursor = (uintptr_t)envp_pointers[i];
 	}
 
 	cursor -= 8; *(uintptr_t *)cursor = 0;
-
-	char *argv_pointers [999];
-
-	for (int i = 0; i < argc; i++) {
-		unsigned char *temp = cursor;
-		int n = strlen(argv[i]) + 1;
-
-		temp -= n;
-		memcpy(temp, argv[i], n);
-		cursor = temp;
-		argv_pointers[i] = (char *) temp;
-	}
 
 	for (int i = argc-1; i >= 0; i--) {
 		cursor -= 8; *(uintptr_t *)cursor = (uintptr_t)argv_pointers[i];
@@ -225,7 +228,6 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	 * Adjust virtual addresses of segments and entry point by load_base.
 	 * Stack setup (argc, argv, envp, auxv) same as above.
 	 */
-
 	// TODO: Set the entry point and the stack pointer
 	void (*entry)() = (void *) ehdr->e_entry;
 	//sp = (void *)cursor;
