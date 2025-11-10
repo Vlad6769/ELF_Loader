@@ -136,15 +136,22 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	 */
 	void *sp = NULL;
 	unsigned char *cursor = (unsigned char *)sp;
-	void *stiva = mmap(NULL, 100 * pagesize, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+	void *stiva = mmap(NULL, 200 * pagesize, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
 	
-	cursor = (unsigned char *)stiva + 100 * pagesize;
+	cursor = (unsigned char *)stiva + 200 * pagesize;
 	cursor = cursor - (uintptr_t)cursor % 16;
 
 	cursor -= 8; *(uintptr_t *)cursor = 0;
 	cursor -= 8; *(uintptr_t *)cursor = AT_NULL;
-	
-	cursor -= 8; *(uintptr_t *)cursor = ehdr->e_phoff;
+
+	uintptr_t phdr_addr = 0;
+	for (int i = 0; i < ehdr->e_phnum; i++)
+  		if (phdr[i].p_type == PT_PHDR){
+    		phdr_addr = phdr[i].p_vaddr;
+			break;
+		}
+
+	cursor -= 8; *(uintptr_t *)cursor = phdr_addr;
 	cursor -= 8; *(uintptr_t *)cursor = AT_PHDR;
 
 	cursor -= 8; *(uintptr_t *)cursor = ehdr->e_phentsize;
@@ -159,20 +166,14 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	cursor -= 8; *(uintptr_t *)cursor = pagesize;
 	cursor -= 8; *(uintptr_t *)cursor = AT_PAGESZ;
 
-	cursor -= 8; *(uintptr_t *)cursor = 0;
-	cursor -= 8; *(uintptr_t *)cursor = AT_BASE;
+	unsigned char *provizoriu = cursor;
+	provizoriu -= 16;
 
-	cursor -= 8; *(uintptr_t *)cursor = 0;
-	cursor -= 8; *(uintptr_t *)cursor = AT_FLAGS;
-
-	//unsigned char *provizoriu = (unsigned char *)cursor;
-	cursor -= 16;
-
-	unsigned char *val = cursor;
+	unsigned char *val = provizoriu;
 	for (int i=0; i < 16; i++) {
 		val[i] = rand();
 	}
-	//cursor = (unsigned char *)provizoriu;
+	cursor = provizoriu;
 
 	cursor -= 8; *(uintptr_t *)cursor = (uintptr_t )val;
 	cursor -= 8; *(uintptr_t *)cursor = AT_RANDOM;
@@ -183,13 +184,13 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	int envc = 0;
 	
 	while(envp[envc] != NULL){
-		//unsigned char *temp = (unsigned char *)cursor;
+		unsigned char *temp = cursor;
 		int n = strlen(envp[envc]) + 1;
 		
-		cursor -= n;
-		memcpy(cursor, envp[envc], n);
-		//cursor = (unsigned char *) temp;
-		envp_pointers[envc] = (char *) cursor;
+		temp -= n;
+		memcpy(temp, envp[envc], n);
+		cursor = temp;
+		envp_pointers[envc] = (char *) temp;
 		envc++;
 	}
 
@@ -202,13 +203,13 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	char *argv_pointers [999];
 
 	for (int i = 0; i < argc; i++) {
-		//unsigned char *temp = (unsigned char *)cursor;
+		unsigned char *temp = cursor;
 		int n = strlen(argv[i]) + 1;
 
-		cursor -= n;
-		memcpy(cursor, argv[i], n);
-		//cursor = (unsigned char *) temp;
-		argv_pointers[i] = (char *) cursor;
+		temp -= n;
+		memcpy(temp, argv[i], n);
+		cursor = temp;
+		argv_pointers[i] = (char *) temp;
 	}
 
 	for (int i = argc-1; i >= 0; i--) {
@@ -227,6 +228,7 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 
 	// TODO: Set the entry point and the stack pointer
 	void (*entry)() = (void *) ehdr->e_entry;
+	//sp = (void *)cursor;
 
 	// Transfer control
 	__asm__ __volatile__(
