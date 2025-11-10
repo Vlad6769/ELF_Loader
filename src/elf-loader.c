@@ -16,12 +16,8 @@
 
 long round_addr(Elf64_Addr p_addr, long pagesize)
 {
-	int cnt = 0;
+	long cnt = p_addr/pagesize;
 
-	while (p_addr >= pagesize) {
-		cnt++;
-		p_addr = p_addr - pagesize;
-	}
 	return cnt * pagesize;
 }
 
@@ -29,14 +25,12 @@ long size_calculator(Elf64_Addr p_addr, Elf64_Xword p_memsz, long pagesize)
 {
 	long rest = p_addr % pagesize;
 	long total = rest + p_memsz;
-	int cnt = 0;
+	long cnt = total / pagesize;
+	long rest_2 = total % pagesize;
 
-	while (total >= pagesize) {
+	if (rest_2)
 		cnt++;
-		total = total - pagesize;
-	}
-	if (total)
-		cnt++;
+
 	return cnt * pagesize;
 }
 
@@ -86,7 +80,6 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 			exit(4);
 		}
 	}
-
 	/**
 	 * TODO: Load PT_LOAD segments
 	 * For minimal syscall-only binaries.
@@ -98,20 +91,28 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	Elf64_Phdr *phdr = (Elf64_Phdr *)(elf_contents_char + ehdr->e_phoff);
 
 	long pagesize = sysconf(_SC_PAGESIZE);
+	unsigned long load_base;
 
+	if (ehdr->e_type != ET_DYN)
+		load_base = 0;
+	else {
+		void *addr_random = mmap(NULL, 400 * pagesize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+		load_base = (unsigned long) addr_random;
+		munmap(addr_random, 400 * pagesize);
+		load_base = load_base - (load_base % pagesize);
+	}
 	for (int i = 0; i < ehdr->e_phnum; i++) {
 		if (phdr[i].p_type == PT_LOAD) {
-			long addr = round_addr(phdr[i].p_vaddr, pagesize);
+			long addr = round_addr(phdr[i].p_vaddr + load_base, pagesize);
 			long size = size_calculator(phdr[i].p_vaddr, phdr[i].p_memsz, pagesize);
-			void *map = mmap((void *)addr, size, PROT_EXEC | PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+			void *map = mmap((void *)addr, size, PROT_EXEC | PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE | MAP_FIXED, -1, 0);
 
-			memcpy((void *)phdr[i].p_vaddr, elf_contents_char+phdr[i].p_offset, phdr[i].p_filesz);
+			memcpy((void *)phdr[i].p_vaddr + load_base, elf_contents_char + phdr[i].p_offset, phdr[i].p_filesz);
 
-			memset((void *)(phdr[i].p_vaddr + phdr[i].p_filesz), 0, phdr[i].p_memsz-phdr[i].p_filesz);
+			memset((void *)(phdr[i].p_vaddr + phdr[i].p_filesz + load_base), 0, phdr[i].p_memsz-phdr[i].p_filesz);
 		}
 	}
-
-	//munmap(elf_contents, info.st_size);
 	/**
 	 * TODO: Load Memory Regions with Correct Permissions
 	 * For each PT_LOAD segment:
@@ -121,7 +122,7 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 
 	for (int i = 0; i < ehdr->e_phnum; i++) {
 		if (phdr[i].p_type == PT_LOAD) {
-			long addr = round_addr(phdr[i].p_vaddr, pagesize);
+			long addr = round_addr(phdr[i].p_vaddr + load_base, pagesize);
 			long size = size_calculator(phdr[i].p_vaddr, phdr[i].p_memsz, pagesize);
 
 			int protection = 0;
@@ -189,7 +190,7 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 			break;
 		}
 
-	cursor -= 8; *(uintptr_t *)cursor = phdr_addr;
+	cursor -= 8; *(uintptr_t *)cursor = (unsigned char)(phdr_addr + load_base);
 	cursor -= 8; *(uintptr_t *)cursor = AT_PHDR;
 
 	cursor -= 8; *(uintptr_t *)cursor = ehdr->e_phentsize;
@@ -197,9 +198,6 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 
 	cursor -= 8; *(uintptr_t *)cursor = ehdr->e_phnum;
 	cursor -= 8; *(uintptr_t *)cursor = AT_PHNUM;
-
-	cursor -= 8; *(uintptr_t *)cursor = ehdr->e_entry;
-	cursor -= 8; *(uintptr_t *)cursor = AT_ENTRY;
 
 	cursor -= 8; *(uintptr_t *)cursor = pagesize;
 	cursor -= 8; *(uintptr_t *)cursor = AT_PAGESZ;
@@ -228,9 +226,11 @@ void load_and_run(const char *filename, int argc, char **argv, char **envp)
 	 * Adjust virtual addresses of segments and entry point by load_base.
 	 * Stack setup (argc, argv, envp, auxv) same as above.
 	 */
+
+
+
 	// TODO: Set the entry point and the stack pointer
-	void (*entry)() = (void *) ehdr->e_entry;
-	//sp = (void *)cursor;
+	void (*entry)() = (void *)ehdr->e_entry + load_base;
 
 	// Transfer control
 	__asm__ __volatile__(
