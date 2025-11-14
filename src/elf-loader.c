@@ -58,7 +58,7 @@ void *map_elf(const char *filename)
 
 	return file;
 }
-
+ 
 void load_and_run(const char *filename, int argc, char **argv, char **envp)
 {
 	// Contents of the ELF file are in the buffer: elf_contents[x] is the x-th byte of the ELF file.
